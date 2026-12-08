@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Unlimited-SVG · ms-swift MoE 微调与验证看板</title>
+  <link rel="stylesheet" href="./monitor.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
+        </svg>
+      </div>
+      <div>
+        <h1>Unlimited-SVG · ms-swift MoE 微调实验看板</h1>
+        <p class="subtitle" id="header-subtitle">BF16 rsLoRA + LoRA+ · 全长原生语义 v2（YaRN 10.5× · 最高 335K）· 5 Epoch 逐轮 Loss 与未见验证集 SVG 演进</p>
+      </div>
+    </div>
+
+    <div class="topbar-right">
+      <nav class="nav-pills" aria-label="视图切换">
+        <a class="nav-pill" href="./index.html">① 逐笔压缩对照室</a>
+        <a class="nav-pill active" href="./monitor.html">② 微调训练与验证看板</a>
+      </nav>
+      <select id="run-select" class="run-select" aria-label="选择实验轮次">
+        <option value="ms_swift_v2_full_5ep">Run 2 · 全长原生 v2 (5 Ep)</option>
+        <option value="ms_swift_rslora_3ep">Run 1 · 32K 切片版 (3 Ep)</option>
+      </select>
+      <span class="status-pill" id="run-status-pill">
+        <span class="status-dot"></span>
+        <span id="run-status-text">加载中…</span>
+      </span>
+      <button type="button" class="btn-outline" id="toggle-config" aria-expanded="false">训练配置 ▾</button>
+      <label class="btn-outline" style="gap:5px;cursor:pointer;">
+        <input type="checkbox" id="auto-refresh" checked />
+        <span>自动刷新</span>
+      </label>
+      <button type="button" class="btn-outline primary" id="btn-refresh">立即刷新</button>
+    </div>
+  </header>
+
+  <main class="page-wrap">
+    <!-- Collapsible Config Drawer -->
+    <section class="config-drawer" id="config-drawer" hidden>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+        <div>
+          <strong style="font-size:14.5px;">ms-swift 4.6.1 · MoE 效果优先微调方案</strong>
+          <div class="muted" style="font-size:12px;">冻结 MoE Router 门控 + 保留 aux_loss_alpha=0.001 防路由坍塌；rsLoRA + LoRA+ 聚焦 Attention、首层稠密 MLP 与 11 层共享专家</div>
+        </div>
+        <span class="mono muted" style="font-size:12px;" id="meta-updated">—</span>
+      </div>
+      <div class="config-grid" id="config-grid"></div>
+    </section>
+
+    <!-- Global KPI Strip -->
+    <section class="kpi-grid" aria-label="核心训练指标">
+      <article class="kpi-card">
+        <div class="kpi-head"><span>训练进度</span><span class="mono" id="kpi-gpu-tag">GPU 2</span></div>
+        <div class="kpi-main mono" id="kpi-progress">—</div>
+        <div class="progress-track"><div class="progress-fill" id="kpi-progress-bar" style="width:0%"></div></div>
+        <div class="kpi-sub" id="kpi-progress-sub">等待日志…</div>
+      </article>
+
+      <article class="kpi-card">
+        <div class="kpi-head"><span>Train Loss (EMA)</span><span class="mono" id="kpi-lr-tag">—</span></div>
+        <div class="kpi-main mono accent-indigo" id="kpi-train-loss">—</div>
+        <div class="kpi-sub" id="kpi-train-sub">起始 → 当前</div>
+      </article>
+
+      <article class="kpi-card">
+        <div class="kpi-head"><span>Validation Loss / PPL</span><span class="mono" id="kpi-val-count">—</span></div>
+        <div class="kpi-main mono accent-teal" id="kpi-val-loss">—</div>
+        <div class="kpi-sub" id="kpi-val-sub">Epoch 0 Base → Best</div>
+      </article>
+
+      <article class="kpi-card">
+        <div class="kpi-head"><span>验证集生成视觉质量</span><span class="mono">4 幅未见头像</span></div>
+        <div class="kpi-main mono accent-emerald" id="kpi-val-mae">—</div>
+        <div class="kpi-sub" id="kpi-val-mae-sub">MAE vs 原图 · XML 合法率</div>
+      </article>
+
+      <article class="kpi-card">
+        <div class="kpi-head"><span>MoE 路由健康 &amp; 显存</span><span class="mono">64 路由专家</span></div>
+        <div class="kpi-main mono" id="kpi-moe-health">—</div>
+        <div class="kpi-sub" id="kpi-moe-sub">归一化路由熵 · 峰值显存</div>
+      </article>
+    </section>
+
+    <!-- Charts Row -->
+    <section class="charts-grid">
+      <!-- Primary Loss Curve -->
+      <article class="card">
+        <div class="card-head">
+          <div>
+            <h2>训练 Loss 与逐轮 Validation 曲线</h2>
+            <p id="main-chart-desc">蓝色折线为每步 Train Loss（淡）与 EMA 平滑（实），青色菱形为各 Epoch 在严格未见验证集上的真实 Token 加权 Loss</p>
+          </div>
+          <div class="seg-group" id="loss-unit-tabs" role="tablist">
+            <button type="button" class="seg active" data-unit="loss">Cross-Entropy Loss</button>
+            <button type="button" class="seg" data-unit="ppl">Perplexity (PPL)</button>
+          </div>
+        </div>
+        <div class="card-body">
+          <div class="chart-box" id="main-chart-box">
+            <svg class="chart-svg" id="main-loss-svg" viewBox="0 0 760 310" preserveAspectRatio="none"></svg>
+            <div class="chart-tooltip" id="main-tooltip" hidden></div>
+          </div>
+          <div class="chart-legend">
+            <span class="legend-item"><span class="legend-swatch" style="background:rgba(79,70,229,0.28);"></span>Train Loss（单步）</span>
+            <span class="legend-item"><span class="legend-swatch" style="background:#4f46e5;height:3.5px;"></span>Train Loss（EMA 平滑）</span>
+            <span class="legend-item"><span class="legend-diamond" style="background:#0d9488;"></span><span id="main-legend-val">Val Loss（Token 加权，Epoch 0–5）</span></span>
+          </div>
+        </div>
+      </article>
+
+      <!-- Secondary Telemetry Chart -->
+      <article class="card">
+        <div class="card-head">
+          <div>
+            <h2 id="sub-chart-title">分轨道 Validation Loss 拆解</h2>
+            <p id="sub-chart-desc">追踪完整头像、阶段渐进、续画中段与续画收尾四类任务的同步收敛情况</p>
+          </div>
+          <div class="seg-group" id="sub-chart-tabs" role="tablist">
+            <button type="button" class="seg active" data-tab="tracks">分轨道 Val</button>
+            <button type="button" class="seg" data-tab="lr">LR &amp; 梯度</button>
+            <button type="button" class="seg" data-tab="moe">MoE 路由熵</button>
+          </div>
+        </div>
+        <div class="card-body">
+          <div class="chart-box" id="sub-chart-box">
+            <svg class="chart-svg" id="sub-chart-svg" viewBox="0 0 540 310" preserveAspectRatio="none"></svg>
+            <div class="chart-tooltip" id="sub-tooltip" hidden></div>
+          </div>
+          <div class="chart-legend" id="sub-chart-legend"></div>
+        </div>
+      </article>
+    </section>
+
+    <!-- Per-Epoch Comparison Table -->
+    <section class="card">
+      <div class="card-head">
+        <div>
+          <h2 id="table-title">各 Epoch 量化验证总表</h2>
+          <p id="table-desc">所有指标均在严格零泄漏的 8 幅未见验证头像及 4 幅端到端纯贪心生成 SVG 上实测；绿色底色标出每列最优值</p>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="metrics-table" id="epoch-table">
+          <thead id="epoch-table-head">
+            <tr>
+              <th>检查点 / Epoch</th>
+              <th>总 Val Loss</th>
+              <th>Val PPL</th>
+              <th>完整头像 Loss</th>
+              <th>阶段渐进 Loss</th>
+              <th>续画中段 Loss</th>
+              <th>续画收尾 Loss</th>
+              <th>MoE 归一化熵</th>
+              <th>XML 合法率</th>
+              <th>平均笔画数</th>
+              <th>MAE vs 原图 ↓</th>
+              <th>PSNR vs 原图 ↑</th>
+              <th>MAE vs GT ↓</th>
+            </tr>
+          </thead>
+          <tbody id="epoch-table-body">
+            <tr><td colspan="13" class="muted" style="text-align:center;padding:22px;">正在等待验证数据…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Visual Evolution Gallery -->
+    <section class="card">
+      <div class="card-head">
+        <div>
+          <h2>未见验证头像 · 跨 Epoch 生成效果对照</h2>
+          <p id="visual-desc">固定纯贪心解码（<code>do_sample=False</code>），同一张未见参考图在各 Epoch 下直接生成 SVG 的真实演变，支持卷帘叠图与逐笔回放</p>
+        </div>
+        <div class="seg-group" id="visual-mode-tabs" role="tablist">
+          <button type="button" class="seg active" data-mode="strip">演进全景</button>
+          <button type="button" class="seg" data-mode="wipe">卷帘对比</button>
+          <button type="button" class="seg" data-mode="replay">生成作品逐笔回放</button>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="portrait-tabs" id="portrait-tabs" role="tablist"></div>
+
+        <!-- Mode 1: Strip Gallery -->
+        <div id="view-strip">
+          <div class="epoch-strip" id="epoch-strip"></div>
+        </div>
+
+        <!-- Mode 2: Curtain Wipe -->
+        <div id="view-wipe" hidden>
+          <div class="wipe-controls">
+            <label>左侧画面：<select id="wipe-left-sel"></select></label>
+            <label>右侧画面：<select id="wipe-right-sel"></select></label>
+            <span class="muted" style="font-size:12px;">在画布上左右拖动或使用滑块实时比对面部结构、发丝与色彩还原</span>
+            <input type="range" id="wipe-slider" min="0" max="100" value="50" style="width:160px;accent-color:var(--indigo);" />
+          </div>
+          <div class="wipe-stage" id="wipe-stage">
+            <img id="wipe-img-right" alt="右侧对比图" />
+            <div class="wipe-overlay" id="wipe-overlay" style="clip-path:inset(0 50% 0 0);">
+              <img id="wipe-img-left" alt="左侧对比图" />
+            </div>
+            <div class="wipe-divider" id="wipe-divider" style="left:50%;"><div class="wipe-handle">⇄</div></div>
+            <div class="wipe-label left" id="wipe-label-left">—</div>
+            <div class="wipe-label right" id="wipe-label-right">—</div>
+          </div>
+        </div>
+
+        <!-- Mode 3: Stroke-by-Stroke Replay of Generated SVG -->
+        <div id="view-replay" hidden>
+          <div class="replay-toolbar">
+            <label>回放轮次：<select id="replay-epoch-sel" style="padding:5px 9px;border-radius:7px;border:1px solid var(--border-strong);background:#fff;font:inherit;font-weight:600;"></select></label>
+            <button type="button" class="btn-outline primary" id="replay-play">▶ 播放</button>
+            <button type="button" class="btn-outline" id="replay-reset">↺ 重置</button>
+            <input type="range" id="replay-slider" min="0" max="100" value="100" />
+            <span class="mono" id="replay-counter" style="font-size:12.5px;font-weight:700;">0 / 0 笔</span>
+            <label style="font-size:12px;">速度：
+              <select id="replay-speed" style="padding:4px 7px;border-radius:6px;border:1px solid var(--border-strong);background:#fff;font:inherit;">
+                <option value="4">慢速</option>
+                <option value="12" selected>中速</option>
+                <option value="30">快速</option>
+                <option value="80">极速</option>
+              </select>
+            </label>
+          </div>
+          <div class="replay-grid">
+            <div>
+              <div style="font-size:12px;font-weight:700;margin-bottom:6px;color:var(--muted);">原始参考图（模型输入）</div>
+              <div class="replay-canvas"><img id="replay-ref-img" alt="原始参考图" /></div>
+            </div>
+            <div>
+              <div style="font-size:12px;font-weight:700;margin-bottom:6px;color:var(--indigo);" id="replay-gen-title">模型生成 SVG 逐笔回放</div>
+              <div class="replay-canvas" id="replay-svg-host"></div>
+            </div>
+            <div>
+              <div style="font-size:12px;font-weight:700;margin-bottom:6px;color:var(--teal);">Ground-Truth 标准 SVG</div>
+              <div class="replay-canvas"><img id="replay-gt-img" alt="GT 标准 SVG" /></div>
+            </div>
+          </div>
+          <div class="code-preview" id="replay-code">选择一轮生成结果即可逐笔查看模型输出的 SVG 路径代码…</div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="./monitor.js"></script>
+</body>
+</html>

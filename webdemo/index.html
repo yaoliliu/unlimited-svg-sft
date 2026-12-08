@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Unlimited-SVG 逐笔压缩对照室 · 50 幅头像作画过程检验</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 19l7-7 3 3-7 7-3-3z"/>
+          <path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/>
+          <path d="M2 2l7.586 7.586"/>
+          <circle cx="11" cy="11" r="2"/>
+        </svg>
+      </div>
+      <div>
+        <h1>Unlimited-SVG 逐笔压缩对照室</h1>
+        <p class="subtitle">50 幅动漫头像微调数据 · 缩减前后一笔一画同步回放、卷帘叠图与源码级对比</p>
+      </div>
+    </div>
+
+    <div class="global-kpis" id="global-kpis">
+      <div class="kpi">
+        <span class="kpi-label">总 Token 压缩</span>
+        <strong class="kpi-val" id="kpi-tokens">加载中…</strong>
+      </div>
+      <div class="kpi">
+        <span class="kpi-label">总笔画保留</span>
+        <strong class="kpi-val accent-teal" id="kpi-strokes">—</strong>
+      </div>
+      <div class="kpi">
+        <span class="kpi-label">模糊滤镜合并</span>
+        <strong class="kpi-val" id="kpi-filters">—</strong>
+      </div>
+      <div class="kpi">
+        <span class="kpi-label">全集平均色差</span>
+        <strong class="kpi-val accent-indigo" id="kpi-mae">—</strong>
+      </div>
+      <a class="btn-outline" href="./monitor.html" style="text-decoration:none;border-color:#4f46e5;color:#4f46e5;">
+        <span>微调训练看板 ↗</span>
+      </a>
+      <button type="button" class="btn-outline" id="toggle-method" aria-expanded="false">
+        <span>压缩原理拆解</span>
+        <span class="chev">▾</span>
+      </button>
+    </div>
+  </header>
+
+  <section class="method-drawer" id="method-drawer" hidden>
+    <div class="method-inner">
+      <div class="method-head">
+        <div>
+          <h2 id="method-headline">为什么 Token 能大幅缩减，画面却几乎看不出差别？</h2>
+          <p>全程<strong>零删笔（保留全部 52,631 笔）</strong>，只清理对视觉无意义或过度离散的代码冗余，并严格对齐 <code>baidu/Unlimited-SVG</code> 原生 <code>1024×1024</code> 整型坐标系。</p>
+        </div>
+        <div class="method-global-bar" id="global-waterfall"></div>
+      </div>
+      <div class="method-cards">
+        <article class="method-card">
+          <div class="step-badge step-1">Step 1 · 滤镜去重 + 1024 整型坐标</div>
+          <h3 id="m-step1-val">—</h3>
+          <p>原始 50 份 SVG 中每笔都建了独立 <code>&lt;filter&gt;</code>（共 13,378 个），合并为顶部共享 <code>sRGB</code> 模糊滤镜；同时统一缩放到 <code>viewBox="0 0 1024 1024"</code> 整数坐标（DeepSeek BPE 中 <code>0..1024</code> 整数约 1 Token，3 位小数如 <code>177.516</code> 占 3 Token），去除 <code>&lt;title&gt;</code> 与缩进空白。</p>
+        </article>
+        <article class="method-card">
+          <div class="step-badge step-2">Step 2 · 过度细分曲线保角合并</div>
+          <h3 id="m-step2-val">—</h3>
+          <p>精修稿中部分发丝路径被算法切成 20～35 段 1～2px 碎曲线。仅对超过 5 段的路径在尖角处分段，用 <strong>Schneider 三次贝塞尔拟合</strong>（1024 画布误差 ≤ 2.0，约原图 0.5px）重新合并为平滑长曲线；5 段以内的眉眼唇等手绘关键笔触原样保留。</p>
+        </article>
+        <article class="method-card">
+          <div class="step-badge step-3">Step 3 · 渐变止点 RDP + 微差渐变折叠</div>
+          <h3 id="m-step3-val">—</h3>
+          <p>大量细发丝自带 5～7 个近似线性过渡的 <code>&lt;stop&gt;</code>。通过 1D RDP 剔除可线性插值还原的冗余中间止点，并将整段 RGB 跨度极小的细线渐变直接折叠为纯色 <code>#rrggbb</code>；同时把每阶段私有渐变下沉到对应 <code>&lt;g&gt;</code> 的局部 <code>&lt;defs&gt;</code> 中。</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <div class="workspace">
+    <!-- Left Sidebar: 50 Portraits -->
+    <aside class="sidebar">
+      <div class="sidebar-controls">
+        <input type="search" id="search-input" placeholder="搜索角色、皮肤或编号…" autocomplete="off" />
+        <div class="hero-pills" id="hero-pills"></div>
+        <div class="sort-row">
+          <span class="muted" id="list-count">50 幅头像</span>
+          <select id="sort-select" aria-label="排序方式">
+            <option value="default">按创作顺序</option>
+            <option value="saved_desc">压缩率从高到低</option>
+            <option value="mae_desc">色差从大到小（挑刺优先）</option>
+            <option value="mae_asc">色差从小到大</option>
+            <option value="strokes_desc">笔数从多到少</option>
+          </select>
+        </div>
+      </div>
+      <div class="portrait-list" id="portrait-list" role="listbox" aria-label="头像列表"></div>
+    </aside>
+
+    <!-- Main Inspection Stage -->
+    <main class="stage-area">
+      <!-- Current Portrait Header + View Mode Controls -->
+      <div class="portrait-bar">
+        <div class="portrait-title-block">
+          <div class="title-line">
+            <h2 id="cur-title">—</h2>
+            <span class="split-pill" id="cur-split">train</span>
+            <span class="fit-pill" id="cur-fit">32K</span>
+          </div>
+          <p class="portrait-desc" id="cur-desc"></p>
+        </div>
+        <div class="view-controls">
+          <div class="seg-group" role="tablist" aria-label="对比模式">
+            <button type="button" class="seg active" data-mode="side" role="tab" aria-selected="true">并排逐笔</button>
+            <button type="button" class="seg" data-mode="wipe" role="tab" aria-selected="false">卷帘叠图</button>
+            <button type="button" class="seg" data-mode="diff" role="tab" aria-selected="false">10× 色差热图</button>
+          </div>
+          <label class="toggle-chip" title="并排模式下同时展示 2048 原始参考图">
+            <input type="checkbox" id="toggle-ref" />
+            <span>显示海报原图</span>
+          </label>
+          <div class="zoom-group" aria-label="同步缩放">
+            <button type="button" class="zoom-btn active" data-zoom="1">1×</button>
+            <button type="button" class="zoom-btn" data-zoom="2">2×</button>
+            <button type="button" class="zoom-btn" data-zoom="4">4×</button>
+            <button type="button" class="zoom-btn" id="reset-pan" title="重置平移">复位</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Canvas Comparison Viewport -->
+      <section class="viewport-card">
+        <!-- Side-by-side Mode -->
+        <div class="compare-grid" id="mode-side">
+          <div class="canvas-pane" id="pane-ref" hidden>
+            <div class="pane-head">
+              <span class="pane-tag tag-ref">海报参考原图</span>
+              <span class="pane-meta" id="meta-ref">2048×2048</span>
+            </div>
+            <div class="canvas-box pan-surface" data-pan="ref">
+              <div class="pan-inner"><img id="ref-img" alt="参考原图" draggable="false" /></div>
+            </div>
+          </div>
+
+          <div class="canvas-pane">
+            <div class="pane-head">
+              <span class="pane-tag tag-raw">缩减前 · 原始 SVG</span>
+              <span class="pane-meta mono" id="meta-raw">—</span>
+            </div>
+            <div class="canvas-box pan-surface" data-pan="raw">
+              <div class="pan-inner" id="svg-host-raw"></div>
+              <div class="loading-mask" id="loading-raw" hidden>解析 SVG 中…</div>
+            </div>
+          </div>
+
+          <div class="canvas-pane">
+            <div class="pane-head">
+              <span class="pane-tag tag-canon">缩减后 · 规范化 1024 SVG</span>
+              <span class="pane-meta mono" id="meta-canon">—</span>
+            </div>
+            <div class="canvas-box pan-surface" data-pan="canon">
+              <div class="pan-inner" id="svg-host-canon"></div>
+              <div class="loading-mask" id="loading-canon" hidden>解析 SVG 中…</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Curtain Wipe Mode -->
+        <div class="wipe-wrap" id="mode-wipe" hidden>
+          <div class="wipe-head">
+            <span class="pane-tag tag-raw">← 左侧：缩减前原始 SVG</span>
+            <span class="mono muted" id="wipe-hint">拖动分界线或滚轮缩放，检查五官、发丝与高光是否偏移</span>
+            <span class="pane-tag tag-canon">右侧：缩减后 1024 SVG →</span>
+          </div>
+          <div class="wipe-stage pan-surface" id="wipe-stage" data-pan="wipe">
+            <div class="wipe-layer wipe-base">
+              <div class="pan-inner" id="wipe-host-canon"></div>
+            </div>
+            <div class="wipe-layer wipe-top" id="wipe-top-clip">
+              <div class="pan-inner" id="wipe-host-raw"></div>
+            </div>
+            <div class="wipe-divider" id="wipe-divider" style="left:50%">
+              <div class="wipe-handle" aria-label="拖动卷帘分界线">⇔</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Diff Heatmap Mode -->
+        <div class="diff-wrap" id="mode-diff" hidden>
+          <div class="diff-head">
+            <span class="pane-tag tag-diff">当前第 <span id="diff-stroke-idx">0</span> 笔 · 10× 放大像素色差热图</span>
+            <span class="mono" id="diff-live-stats">计算中…</span>
+            <button type="button" class="btn-sm" id="recalc-diff">刷新当前帧色差</button>
+          </div>
+          <div class="diff-grid">
+            <div class="diff-cell">
+              <span class="diff-label">当前笔 · 缩减前</span>
+              <canvas id="diff-canvas-raw" width="512" height="512"></canvas>
+            </div>
+            <div class="diff-cell">
+              <span class="diff-label">当前笔 · 缩减后</span>
+              <canvas id="diff-canvas-canon" width="512" height="512"></canvas>
+            </div>
+            <div class="diff-cell">
+              <span class="diff-label">10× 差异热图（黑=完全一致，黄白=差异大）</span>
+              <canvas id="diff-canvas-map" width="512" height="512"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <div class="pan-tip" id="pan-tip">提示：点选「2× / 4×」放大后按住画面可双侧同步拖动，细节放大到睫毛与瞳孔高光也能对齐检查。</div>
+      </section>
+
+      <!-- Synchronized Stroke-by-Stroke Playback Bar -->
+      <section class="playback-card">
+        <div class="playback-top">
+          <div class="transport-btns">
+            <button type="button" class="btn-primary" id="btn-play" title="空格键播放/暂停">▶ 从头逐笔播放</button>
+            <button type="button" class="btn-icon" id="btn-prev" title="上一笔 (←)">◀</button>
+            <button type="button" class="btn-icon" id="btn-next" title="下一笔 (→)">▶</button>
+            <button type="button" class="btn-sm" id="btn-zero" title="回到空白画布">0 笔</button>
+            <button type="button" class="btn-sm" id="btn-end" title="跳到成品">成品</button>
+            <select id="speed-select" aria-label="播放速度">
+              <option value="8">慢速 (8 笔/秒)</option>
+              <option value="25" selected>标准 (25 笔/秒)</option>
+              <option value="70">快速 (70 笔/秒)</option>
+              <option value="200">极速 (200 笔/秒)</option>
+            </select>
+          </div>
+          <div class="stroke-readout mono">
+            <span>当前进度：</span>
+            <strong id="stroke-cur">0</strong> / <span id="stroke-max">0</span> 笔
+            <span class="stage-tag" id="cur-stage-name">—</span>
+          </div>
+          <label class="toggle-chip" title="用青色脉冲轮廓标出正在绘制的这一笔">
+            <input type="checkbox" id="toggle-highlight" />
+            <span>高亮当前笔</span>
+          </label>
+        </div>
+
+        <div class="scrubber-wrap">
+          <input type="range" id="stroke-slider" min="0" max="100" value="100" step="1" />
+        </div>
+
+        <div class="stage-chips-wrap">
+          <span class="muted small-label">跳转到作画阶段：</span>
+          <div class="stage-chips" id="stage-chips"></div>
+        </div>
+      </section>
+
+      <!-- Bottom Row: Per-Portrait Waterfall + Per-Stroke Code Diff -->
+      <section class="inspector-grid">
+        <div class="card">
+          <div class="card-head">
+            <h3>本幅 Token 缩减瀑布图</h3>
+            <span class="mono badge-teal" id="cur-saved-badge">—</span>
+          </div>
+          <div class="waterfall" id="cur-waterfall"></div>
+          <div class="stat-matrix" id="cur-stat-matrix"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h3>当前第 <span id="code-stroke-num" class="mono">—</span> 笔 SVG 源码对照</h3>
+            <span class="mono muted" id="code-diff-summary">拖动进度条或按 ←/→ 查看任意一笔</span>
+          </div>
+          <div class="code-compare">
+            <div class="code-col">
+              <div class="code-col-head">
+                <span class="dot dot-raw"></span>
+                <span>缩减前原始代码</span>
+                <span class="mono muted" id="code-raw-meta">—</span>
+              </div>
+              <pre><code id="code-raw">（停在任意非零笔画即可对比该笔与所引用定义的原始代码）</code></pre>
+            </div>
+            <div class="code-col">
+              <div class="code-col-head">
+                <span class="dot dot-canon"></span>
+                <span>缩减后 1024 代码</span>
+                <span class="mono muted" id="code-canon-meta">—</span>
+              </div>
+              <pre><code id="code-canon">（停在任意非零笔画即可对比该笔缩减后的代码）</code></pre>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>

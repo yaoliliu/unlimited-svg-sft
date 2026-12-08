@@ -1,0 +1,13 @@
+# Core fine-tuning stack (verified on RTX 4090 24GB, Python 3.12, CUDA 12.8)
+ms-swift>=4.6.0
+liger-kernel>=0.8.6
+peft>=0.17.0
+trl>=0.17.0
+transformers==4.46.3
+datasets>=3.0.0
+huggingface-hub>=0.25.0
+safetensors>=0.4.5
+pillow>=10.0.0
+numpy>=1.26.0
+easydict
+# Note: For Qwen/Qwen4-35B-A3B, use a separate env with transformers>=5.26.0 and qwen_vl_utils>=0.0.14.
